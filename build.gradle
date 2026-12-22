@@ -14,6 +14,9 @@ if (!clients.containsKey(minecraftVersion)) {
     throw new GradleException("Unsupported Minecraft version: $minecraftVersion")
 }
 def target = minecraftVersion == '26.3' ? '26.3' : '26.4'
+if (providers.gradleProperty('verifyCompatibility').isPresent()) {
+    layout.buildDirectory.set(layout.projectDirectory.dir("build/compatibility/$minecraftVersion"))
+}
 
 repositories {
     exclusiveContent {
@@ -68,6 +71,9 @@ clients.keySet().each { v ->
     def buildTask = tasks.register("build${v.replace('.', '_')}", Exec) {
         workingDir rootDir
         commandLine "${rootDir}/${wrapper}", 'build', "-PminecraftVersion=${v}"
+        if (v == '26.4.1') {
+            args '-PverifyCompatibility'
+        }
         mustRunAfter clean
         if (previous != null) {
             mustRunAfter previous
@@ -80,4 +86,13 @@ tasks.register('buildAll') {
     group = 'build'
     description = 'Builds jars for all supported Minecraft versions'
     dependsOn allBuilds
+    def output = layout.buildDirectory
+    def filename = "${project.name}-${project.version}-26.4-26.4.1.jar"
+    doLast {
+        def baseline = output.file("libs/$filename").get().asFile
+        def patch = output.file("compatibility/26.4.1/libs/$filename").get().asFile
+        if (java.nio.file.Files.mismatch(baseline.toPath(), patch.toPath()) != -1) {
+            throw new GradleException('Minecraft 26.4 and 26.4.1 produced different JARs')
+        }
+    }
 }
